@@ -1,7 +1,6 @@
 use clap::{Args, Parser, Subcommand};
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(name = "tswitcher")]
