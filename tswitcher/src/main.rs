@@ -1,6 +1,7 @@
 use clap::{Args, Parser, Subcommand};
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(name = "tswitcher")]
@@ -15,7 +16,7 @@ enum Commands {
 }
 
 #[derive(Args)]
-struct SwitchArgs {
+pub struct SwitchArgs {
     #[arg(short, long)]
     theme: String,
 }
@@ -24,55 +25,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
 
     match &cli.command {
-        Commands::Switch(switch_args) => {
-            let config_dir =
-                dirs::config_dir().ok_or("Could not find the user config directory")?;
+        Commands::Switch(args) => handle_switch(args)?,
+    }
 
-            // Define where themes are (.config/tswitcher/themes)
-            let theme_base_dir = config_dir
-                .join("tswitcher")
-                .join("themes")
-                .join(&switch_args.theme);
+    Ok(())
+}
 
-            if !theme_base_dir.exists() {
-                eprintln!(
-                    "Error: Theme '{}' does not exist at {:?}",
-                    switch_args.theme, theme_base_dir
-                );
-                std::process::exit(1);
-            }
+fn handle_switch(args: &SwitchArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let config_dir = dirs::config_dir().ok_or("Could not find the user config directory")?;
 
-            println!("Switching to theme: {}...", switch_args.theme);
+    // Init theme dir
+    let theme_base_dir = config_dir
+        .join("tswitcher")
+        .join("themes")
+        .join(&args.theme);
 
-            for entry in fs::read_dir(&theme_base_dir)? {
-                let entry = entry?;
-                let source_path = entry.path();
+    if !theme_base_dir.exists() {
+        eprintln!(
+            "Error: Theme '{}' does not exist at {:?}",
+            args.theme, theme_base_dir
+        );
+        std::process::exit(1);
+    }
 
-                // Get name of component in theme dir
-                if let Some(component_name) = source_path.file_name() {
-                    // Define symlink target
-                    let target_path = config_dir.join(component_name);
+    println!("Switching to theme: {}...", args.theme);
 
-                    // If symlink already exists, remove and recreate with new theme
-                    if target_path.exists() || target_path.is_symlink() {
-                        println!("Removing existing target: {:?}", target_path);
+    for entry in fs::read_dir(&theme_base_dir)? {
+        let entry = entry?;
+        let source_path = entry.path();
 
-                        if target_path.is_dir() && !target_path.is_symlink() {
-                            fs::remove_dir_all(&target_path)?;
-                        } else {
-                            fs::remove_file(&target_path)?;
-                        }
-                    }
+        if let Some(component_name) = source_path.file_name() {
+            let target_path = config_dir.join(component_name);
 
-                    // Create symlink
-                    println!("Symlinking {:?} -> {:?}", source_path, target_path);
-                    symlink(&source_path, &target_path)?;
+            if target_path.exists() || target_path.is_symlink() {
+                println!("Removing existing target: {:?}", target_path);
+
+                if target_path.is_dir() && !target_path.is_symlink() {
+                    fs::remove_dir_all(&target_path)?;
+                } else {
+                    fs::remove_file(&target_path)?;
                 }
             }
 
-            println!("Successfully switched to {}!", switch_args.theme);
+            println!("Symlinking {:?} -> {:?}", source_path, target_path);
+            symlink(&source_path, &target_path)?;
         }
     }
 
+    println!("Successfully switched to {}!", args.theme);
     Ok(())
 }
